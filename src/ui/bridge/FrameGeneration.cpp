@@ -515,6 +515,16 @@ void QmlPlayerBridge::setSubtitleHold(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "subtitle hold setting not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::crosshairHold() const { return settings().crosshairHold; }
+void QmlPlayerBridge::setCrosshairHold(bool value) {
+    auto s = settings();
+    if (s.crosshairHold == value) return;
+    s.crosshairHold = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("Crosshair Hold could not be applied"), true); return; }
+    impl_->prefs[QStringLiteral("crosshairHold")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "crosshair hold setting not saved");
+    emit settingsChanged();
+}
 bool QmlPlayerBridge::dynamicHud() const { return settings().dynamicHud; }
 void QmlPlayerBridge::setDynamicHud(bool value) {
     auto s = settings();
