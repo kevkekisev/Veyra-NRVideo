@@ -47,6 +47,10 @@ bool SubtitleHold::initialize(ID3D12Device* device, uint32_t width, uint32_t hei
     // then settles" seen in play). Remember the crosshair's place for 20 s so a bar reappearing where one was
     // found is followed at once. The mask still only covers bars present in the frame. fp16 holds 600 exactly.
     if (crosshair) rule_.memory = 600;
+    // A dot crosshair is "one short bar"; at 1440 lines the default shortest bar is 3 px and GTA's dot fails it, so
+    // frame generation smeared it into three dots. 2 px is the rule's own floor; a speck of scenery still has to
+    // stand still for `stand` frames while the picture moves before it counts.
+    if (crosshair) rule_.shortest = 2;
     blocks_ = zone_.w / uint32_t(overlay::kBlock); blocksY_ = zone_.h / uint32_t(overlay::kBlock);
     sharesInput_ = shared != nullptr;
     if (shared) {
