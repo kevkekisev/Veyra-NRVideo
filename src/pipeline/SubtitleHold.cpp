@@ -42,6 +42,11 @@ bool SubtitleHold::initialize(ID3D12Device* device, uint32_t width, uint32_t hei
         veyra::log::warn(name_, std::format("the picture {}x{} has no zone", width, height)); return false;
     }
     rule_ = overlay::ruleFor(height);
+    // Crosshair Hold (personal build): GTA shows its crosshair only while aiming, so with the default memory
+    // (60 real frames, 2 s) every new aim starts unprotected until the bars have stood again (the "goes wild,
+    // then settles" seen in play). Remember the crosshair's place for 20 s so a bar reappearing where one was
+    // found is followed at once. The mask still only covers bars present in the frame. fp16 holds 600 exactly.
+    if (crosshair) rule_.memory = 600;
     blocks_ = zone_.w / uint32_t(overlay::kBlock); blocksY_ = zone_.h / uint32_t(overlay::kBlock);
     sharesInput_ = shared != nullptr;
     if (shared) {
