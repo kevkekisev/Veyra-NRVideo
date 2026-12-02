@@ -6337,6 +6337,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
+            // Crosshair Hold: a reset pair is generated from the crosshair-free copy of this frame; put the crosshair back
+            // from the real frame (t=1 picks it) or it vanishes for that frame and flickers.
+            else if(crosshairHold_&&crosshairHold_->composes(generatedSlot))crosshairHold_->compose(flist,tracker_,generatedSlot,parity,1.0f);
             composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
             gpuTimer_.mark(flist,GpuStage::Fg1,true);gpuTimer_.mark(flist,GpuStage::FgBatch,true);gpuTimer_.resolve(flist);
@@ -6370,6 +6373,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             composeHudLock(flist,generatedSlot,1-parity,useNewerHud);
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
+            // Crosshair Hold: a reset pair is generated from the crosshair-free copy of this frame; put the crosshair back
+            // from the real frame (t=1 picks it) or it vanishes for that frame and flickers.
+            else if(crosshairHold_&&crosshairHold_->composes(generatedSlot))crosshairHold_->compose(flist,tracker_,generatedSlot,parity,1.0f);
             composeExclusion(flist,generatedSlot+2,1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
             const bool last=sub==fgCalls;
@@ -6461,6 +6467,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
+            // Crosshair Hold: a reset pair is generated from the crosshair-free copy of this frame; put the crosshair back
+            // from the real frame (t=1 picks it) or it vanishes for that frame and flickers.
+            else if(crosshairHold_&&crosshairHold_->composes(generatedSlot))crosshairHold_->compose(flist,tracker_,generatedSlot,parity,1.0f);
             composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
             const auto timingStage=GpuStage(unsigned(GpuStage::Fg1)+sub-1);gpuTimer_.mark(flist,timingStage,true);
@@ -6562,6 +6571,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(sub==fgCalls)gpuTimer_.mark(flist,GpuStage::FgBatch,true);
         composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
         if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
+            // Crosshair Hold: a reset pair is generated from the crosshair-free copy of this frame; put the crosshair back
+            // from the real frame (t=1 picks it) or it vanishes for that frame and flickers.
+            else if(crosshairHold_&&crosshairHold_->composes(generatedSlot))crosshairHold_->compose(flist,tracker_,generatedSlot,parity,1.0f);
         composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
         tracker_.queueTransition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
         if(sub==fgCalls){
