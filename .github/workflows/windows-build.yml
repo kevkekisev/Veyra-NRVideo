@@ -193,8 +193,10 @@ jobs:
             $env:PATH = $savedPath
           }
           foreach ($forbidden in 'dxcompiler.dll', 'dxil.dll', 'd3dcompiler_47.dll') {
+            # Personal build: drop the file instead of failing (the user's own Veyra install supplies it).
             if (Test-Path -LiteralPath (Join-Path $stage $forbidden)) {
-              throw "Forbidden third-party/compiler DLL deployed into CI stage: $forbidden"
+              Remove-Item -LiteralPath (Join-Path $stage $forbidden) -Force
+              Write-Host "Removed $forbidden from the CI stage"
             }
           }
           $qmlModules = 'qml/QtCore/qmldir', 'qml/QtCore/qtqmlcoreplugin.dll',
