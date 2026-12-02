@@ -59,8 +59,9 @@ bool SubtitleHold::initialize(ID3D12Device* device, uint32_t width, uint32_t hei
     if (!input_[0] || !input_[1] || !state_ || !memory_[0] || !memory_[1] || !accept_ || !mask_[0] || !mask_[1] || !blockMoves_ || !moving_ || !zoneCopy_) return false;
     std::vector<uint8_t> cs;
     if (!track_.loadShader("PushOverlay.dxil", cs) || !track_.create(device, cs, 2 * kStages * kTrackStride, 3, 2, kConstants)) return false;
-    if (!fill_.loadShader("PushOverlayFill.dxil", cs) || !fill_.create(device, cs, 2 * kFillStride, 2, 1, kConstants)) return false;
-    if (!compose_.loadShader("PushOverlayCompose.dxil", cs) || !compose_.create(device, cs, kMaxGenerated * 2 * kComposeStride, 7, 1, kConstants)) return false;
+    // Crosshair Hold uses PushFPS's own fill and compose (Veyra's copies were tuned for subtitle glyphs).
+    if (!fill_.loadShader(crosshair ? "PushOverlayFillCrosshair.dxil" : "PushOverlayFill.dxil", cs) || !fill_.create(device, cs, 2 * kFillStride, 2, 1, kConstants)) return false;
+    if (!compose_.loadShader(crosshair ? "PushOverlayComposeCrosshair.dxil" : "PushOverlayCompose.dxil", cs) || !compose_.create(device, cs, kMaxGenerated * 2 * kComposeStride, 7, 1, kConstants)) return false;
     veyra::log::info(name_, std::format("created {}", describe()));
     return true;
 }
