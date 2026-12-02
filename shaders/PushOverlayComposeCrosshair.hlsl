@@ -40,6 +40,12 @@ void main(uint3 id : SV_DispatchThreadID) {
         }
     const float m = clamp(num / (den + kWeightFloor), 0.0, 1.0);
     const float4 g = genTex[p];
-    const float3 a = realA[p + zone].rgb, b = realB[p + zone].rgb, fa = fillA[p + zone].rgb, fb = fillB[p + zone].rgb;
-    outTex[p + zone] = float4(a + (b - a) * t + m * (g.rgb - (fa + (fb - fa) * t)), g.a);
+    // Personal build: take the crosshair from the NEAREST real frame instead of blending the two. GTA's reticle
+    // moves its bars (spread), and a 50/50 blend of two positions left a faint stretched "+" behind it. Where
+    // the nearest frame has no bar at this pixel the generated frame is left as it was made.
+    const bool newer = t >= 0.5;
+    if ((newer ? maskB[p].x : maskA[p].x) <= 0.5) return;
+    const float3 r = newer ? realB[p + zone].rgb : realA[p + zone].rgb;
+    const float3 f = newer ? fillB[p + zone].rgb : fillA[p + zone].rgb;
+    outTex[p + zone] = float4(r + m * (g.rgb - f), g.a);
 }
