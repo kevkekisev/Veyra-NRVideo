@@ -642,6 +642,9 @@ struct EnhancementSettings {
     bool hudLock=false;
     HudProtectMode hudProtect=HudProtectMode::Off;
     bool subtitleHold=false;
+    // Crosshair Hold (ported from PushFPS): the crosshair is kept out of frame generation and laid back
+    // over every generated frame. Generated frames only.
+    bool crosshairHold=false;
     bool dynamicHud=false;
     bool hudAllEffects=false;
     ContentRate content=ContentRate::Transport;
@@ -773,6 +776,7 @@ struct EnhancementSettings {
             active.dynamicHud=defaults.dynamicHud;
         }
         if(multiplier<=1&&!hudAllEffects)active.subtitleHold=false;
+        if(!(multiplier>1&&frameGenerationBackend!=FrameGenerationBackend::XeSS&&frameGenerationBackend!=FrameGenerationBackend::Anr))active.crosshairHold=false;
         if(multiplier<=1&&!hudAllEffects)active.hudProtect=defaults.hudProtect;
         return active;
     }
