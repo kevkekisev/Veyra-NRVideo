@@ -1397,7 +1397,8 @@ bool EnhanceGraph::createResources()
     if(!createBeautyShared())return false;
     videoFrame_[0] = makeTexture(context_.device(), workW_, workH_, outputFormat(), true);
     videoFrame_[1] = makeTexture(context_.device(), workW_, workH_, outputFormat(), true);
-    if(desc_.restoresHud()||subtitleHold_){
+    // Crosshair Hold detects on the original picture too: DLSS 5 / NR redraws a stationary crosshair a little differently each frame.
+    if(desc_.restoresHud()||subtitleHold_||crosshairHold_){
         for(auto& texture:hudDetectionSource_){
             texture=makeTexture(context_.device(),workW_,workH_,outputFormat(),true);
             if(!texture)return false;
@@ -4049,7 +4050,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         std::memcpy(p7Params_, doviP7->params, sizeof(p7Params_));
         std::memcpy(p7Curve_, doviP7->curve, sizeof(p7Curve_));
     }
-    retainReferences=retainReferences||desc_.writesProtectedOutput()||bool(subtitleHold_);
+    retainReferences=retainReferences||desc_.writesProtectedOutput()||bool(subtitleHold_)||bool(crosshairHold_);
     if(nrPreparing_){
         bool pending=false;
         for(auto& layer:nrInstances_){
@@ -4083,7 +4084,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         desc_.nrRuntime==engine::NrRuntime::Original&&!desc_.enableSr&&!desc_.enableFg&&
         !srEnabled_&&!fgEnabled_&&!desc_.videoHdr.enabled&&!desc_.hdrInput&&!desc_.hdrOutput&&
         !colorGradeActive()&&!tailColorActiveCount_&&!preNrColorActiveCount_&&
-        !preSrColorActiveCount_&&!interNrColorActiveCount_&&!slotPassesActive()&&!desc_.writesProtectedOutput()&&!subtitleHold_&&desc_.nrHoldStrength==0&&
+        !preSrColorActiveCount_&&!interNrColorActiveCount_&&!slotPassesActive()&&!desc_.writesProtectedOutput()&&!subtitleHold_&&!crosshairHold_&&desc_.nrHoldStrength==0&&
         (!hardwareSurface||!hardwareSurface->present())&&
         !GetEnvironmentVariableW(L"VEYRA_TEST_DISABLE_PAUSED_NR_RESIDUAL_REUSE",nullptr,0);
     const bool reusePausedNr=pausedEligible&&pausedNrCacheValid_&&pausedNrResidualOnly_&&
@@ -4562,7 +4563,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if (retainReferences) {
         if (!ensureComparisonReferences()) retainReferences = false;
     }
-    if((colorGradeActive()||desc_.writesProtectedOutput()||subtitleHold_)&&(retainReferences||beautyCopy)){
+    if((colorGradeActive()||desc_.writesProtectedOutput()||subtitleHold_||crosshairHold_)&&(retainReferences||beautyCopy)){
         convertInput(false,srcRgba_.Get(),0);
         ungradedReadyInSrc=true;
         tracker_.transition(list,srcRgba_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -5421,7 +5422,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // Comparison references belong to this real-frame lease. Avoid the two
         // full-frame copies when comparison is disabled.
         auto retain=[&](ID3D12Resource* src,ID3D12Resource* dst){tracker_.transition(list,src,D3D12_RESOURCE_STATE_COPY_SOURCE);tracker_.transition(list,dst,D3D12_RESOURCE_STATE_COPY_DEST);list->CopyResource(dst,src);tracker_.transition(list,dst,D3D12_RESOURCE_STATE_COMMON);tracker_.transition(list,src,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);};
-        if(!colorGradeActive()&&!desc_.writesProtectedOutput()&&!subtitleHold_)retain(srcRgba_.Get(),sourceReferences_[parity].Get());
+        if(!colorGradeActive()&&!desc_.writesProtectedOutput()&&!subtitleHold_&&!crosshairHold_)retain(srcRgba_.Get(),sourceReferences_[parity].Get());
         if(baseReferences_[parity].Get()!=sourceReferences_[parity].Get())retain(workRgba_.Get(),baseReferences_[parity].Get());
     }
 
