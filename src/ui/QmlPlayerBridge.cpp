@@ -390,6 +390,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on=p.value(QStringLiteral("crosshairHold")).toBool();
             if(s.crosshairHold!=on){s.crosshairHold=on;changed=true;}
         }
+        // Personal build: Crosshair Hold and the centre crosshair protection exclude each other.
+        if(s.crosshairHold&&s.hudProtect==engine::HudProtectMode::Center){s.hudProtect=engine::HudProtectMode::Off;changed=true;}
         if (p.contains(QStringLiteral("dynamicHud"))) {
             const bool on = p.value(QStringLiteral("dynamicHud")).toBool();
             if (s.dynamicHud != on) { s.dynamicHud = on; changed = true; }

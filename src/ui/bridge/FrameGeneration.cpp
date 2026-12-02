@@ -432,7 +432,11 @@ void QmlPlayerBridge::setHudProtect(int value) {
     const auto mode=engine::HudProtectMode(value);
     if(s.hudProtect==mode)return;
     s.hudProtect=mode;
+    // Personal build: the centre mode and Crosshair Hold exclude each other (see setCrosshairHold).
+    const bool dropCrosshair=mode==engine::HudProtectMode::Center&&s.crosshairHold;
+    if(dropCrosshair)s.crosshairHold=false;
     if(!impl_->commit(std::move(s))){emit settingsChanged();return;}
+    if(dropCrosshair)impl_->prefs[QStringLiteral("crosshairHold")]=false;
     if(mode!=engine::HudProtectMode::Regions){
         endExclusionMove(false);
         impl_->exclusionSelected=-1;
@@ -459,8 +463,13 @@ void QmlPlayerBridge::setCrosshairHold(bool value) {
     auto s = settings();
     if (s.crosshairHold == value) return;
     s.crosshairHold = value;
+    // Veyra's centre crosshair protection masks a "+" round the screen centre and fights Crosshair Hold over the
+    // same pixels (a visible cross behind the crosshair). Turning Crosshair Hold on switches it off.
+    const bool dropCentre = value && s.hudProtect == engine::HudProtectMode::Center;
+    if (dropCentre) s.hudProtect = engine::HudProtectMode::Off;
     if (!impl_->commit(std::move(s))) { emit notice(tr("Crosshair Hold could not be applied"), true); return; }
     impl_->prefs[QStringLiteral("crosshairHold")] = value;
+    if (dropCentre) { impl_->prefs[QStringLiteral("hudProtect")] = int(engine::HudProtectMode::Off); emit protectionChanged(); }
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "crosshair hold setting not saved");
     emit settingsChanged();
 }
