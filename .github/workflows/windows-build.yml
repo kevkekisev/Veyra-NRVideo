@@ -57,6 +57,19 @@ jobs:
           if (Test-Path third_party_local) { throw 'third_party_local must not be tracked in Git' }
           scripts/ci/fetch-sdks.ps1 -VeyraRoot . -WorkRoot C:\sdk-src -ManifestOut C:\sdk-manifest.json
 
+      - name: Fetch CUDA driver headers (personal build, enables NVIDIA VFG and VFX SR)
+        run: |
+          # cuda.h from NVIDIA's public CUDA redistributable (headers only; nothing is shipped).
+          $index = Invoke-RestMethod 'https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json'
+          $relative = $index.cuda_cudart.'windows-x86_64'.relative_path
+          if (-not $relative) { throw 'cuda_cudart for windows-x86_64 is not in the CUDA redistrib index' }
+          Invoke-WebRequest "https://developer.download.nvidia.com/compute/cuda/redist/$relative" -OutFile C:\cudart.zip
+          Expand-Archive C:\cudart.zip C:\cudart -Force
+          $header = Get-ChildItem C:\cudart -Recurse -Filter cuda.h | Select-Object -First 1
+          if (-not $header) { throw 'cuda.h not found in the CUDA redistributable' }
+          Write-Host "cuda.h: $($header.FullName)"
+          "CUDA_DRIVER_INCLUDE=$($header.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Install Qt ${{ env.QT_VERSION }}
         uses: jurplel/install-qt-action@d325aaf2a8baeeda41ad0b5d39f84a6af9bcf005 # v4.3.0
         with:
@@ -146,6 +159,7 @@ jobs:
             -DVEYRA_FFMPEG_ROOT=C:/v/installed/x64-windows `
             -DVEYRA_LIBASS_ROOT=C:/v/installed/x64-windows-static `
             -DVEYRA_LIBDOVI_ROOT=C:/dovi `
+            "-DVEYRA_CUDA_DRIVER_INCLUDE_DIR=$env:CUDA_DRIVER_INCLUDE" `
             "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
 
       - name: Build veyra_qml_ui, virtual camera and shaders
