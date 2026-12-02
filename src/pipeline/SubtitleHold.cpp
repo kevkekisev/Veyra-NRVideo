@@ -32,10 +32,11 @@ std::string SubtitleHold::describe() const {
 }
 
 bool SubtitleHold::initialize(ID3D12Device* device, uint32_t width, uint32_t height, DXGI_FORMAT format, unsigned outputMode,
-                                 ID3D12Resource* const shared[2]) {
+                                 ID3D12Resource* const shared[2], bool crosshair) {
     if (!device || !width || !height || format == DXGI_FORMAT_UNKNOWN) return false;
     width_ = width; height_ = height; format_ = format; outputMode_ = outputMode;
-    zone_ = overlay::subtitleZoneFor(width, height);
+    name_ = crosshair ? "crosshair-hold" : "subtitle-hold";
+    zone_ = crosshair ? overlay::zoneFor(width, height) : overlay::subtitleZoneFor(width, height);
     if (!zone_.w || !zone_.h || zone_.x + zone_.w > width || zone_.y + zone_.h > height ||
         zone_.w % uint32_t(overlay::kBlock) || zone_.h % uint32_t(overlay::kBlock)) {
         veyra::log::warn(name_, std::format("the picture {}x{} has no zone", width, height)); return false;

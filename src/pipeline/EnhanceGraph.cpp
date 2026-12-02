@@ -1016,7 +1016,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
         spatialBytes(desc_.finalSrQuality(), {srInW_, srInH_}, {srOutW_, srOutH_}) +
         (desc_.dualSr && desc_.firstSrEnlarges() ?
             spatialBytes(desc_.videoSrQuality, {srcW_, srcH_}, {desc_.firstSrWidth, desc_.firstSrHeight}) : 0);
-    const uint64_t estimate=((desc_.restoresHud()||(desc_.subtitleHold&&(fgEnabled_||presentSinkFg())))?uint64_t(workW_)*workH_*outputBytes*2:0)+hudBytes+spatialSrBytes+reuseBytes+temporalHdrBytes+dlaaBytes+vfxSrBytes+firstSrMotionBytes+dualBytes+supersampleBytes+uint64_t(workW_)*workH_*(76u+4u*generatedTextures)+vfgSharedBytes
+    const uint64_t estimate=((desc_.restoresHud()||(desc_.subtitleHold&&(fgEnabled_||presentSinkFg()))||(desc_.crosshairHold&&fgEnabled_&&!presentSinkFg()))?uint64_t(workW_)*workH_*outputBytes*2:0)+hudBytes+spatialSrBytes+reuseBytes+temporalHdrBytes+dlaaBytes+vfxSrBytes+firstSrMotionBytes+dualBytes+supersampleBytes+uint64_t(workW_)*workH_*(76u+4u*generatedTextures)+vfgSharedBytes
         +nrTextureBytes+fullLayerBytes
         +uint64_t(srcW_)*srcH_*(32u+(desc_.protectionBeforeSr()?8u:0u))+temporalBytes+tailColorBytes+interProtectionBytes
         +(flowRefine_?uint64_t(nvofW_)*nvofH_*(flowConsistency_?13u:flowClaims_?18u:12u)+uint64_t(workW_)*workH_*4u:0)
@@ -1058,10 +1058,21 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
 
     if(!gpuTimer_.initialize(context_.device(),ring_->queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
     if (!initHudProtect()) return false;
-    if(desc_.subtitleHold&&(fgEnabled_||presentSinkFg()||desc_.hudAllEffects)){
+    // Crosshair Hold (ported from PushFPS): the centre square, for frame generation the graph runs itself.
+    // It fills HUD protection's copy when there is one; Subtitle Hold then fills the same copy (the zones
+    // do not overlap), so frame generation is still given one frame.
+    if(desc_.crosshairHold&&fgEnabled_&&!presentSinkFg()&&desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Anr){
         auto pass=std::make_unique<SubtitleHold>();
         ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
-        if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,hudProtect_?shared:nullptr))
+        if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,hudProtect_?shared:nullptr,true))
+            crosshairHold_=std::move(pass);
+        else veyra::log::error("crosshair-hold",std::format("unavailable at {}x{}; frame generation runs without it",workW_,workH_));
+    }
+    if(desc_.subtitleHold&&(fgEnabled_||presentSinkFg()||desc_.hudAllEffects)){
+        auto pass=std::make_unique<SubtitleHold>();
+        ID3D12Resource* shared[2]={crosshairHold_?crosshairHold_->input(0):hudProtect_?hudProtect_->input(0):nullptr,
+                                   crosshairHold_?crosshairHold_->input(1):hudProtect_?hudProtect_->input(1):nullptr};
+        if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,(crosshairHold_||hudProtect_)?shared:nullptr))
             subtitleHold_=std::move(pass);
     }
     if (!createResources()) return false;
@@ -1870,6 +1881,7 @@ bool EnhanceGraph::initHudProtect() {
 
 ID3D12Resource* EnhanceGraph::fgInput(unsigned slot) const {
     if(subtitleHold_)return subtitleHold_->input(slot%2);
+    if(crosshairHold_)return crosshairHold_->input(slot%2);
     return hudProtect_?hudProtect_->input(slot%2):unmaskedVideo(slot);
 }
 
@@ -1883,6 +1895,8 @@ ID3D12Resource* EnhanceGraph::hudProtectionCounters(unsigned slot) const {
 
 void EnhanceGraph::composeHudProtect(ID3D12GraphicsCommandList* list,unsigned slot,unsigned parity,
                                      unsigned subframe,unsigned multiplier) {
+    if(crosshairHold_&&crosshairHold_->composes(slot)&&!crosshairHold_->compose(list,tracker_,slot,parity,float(subframe)/multiplier))
+        veyra::log::warn("crosshair-hold",std::format("compose skipped slot={} parity={}",slot,parity));
     if(subtitleHold_)subtitleHold_->compose(list,tracker_,slot,parity,float(subframe)/multiplier);
     if(!hudProtect_)return;
     const auto stage=GpuStage(unsigned(GpuStage::HudCompose1)+subframe-1);
@@ -2662,12 +2676,13 @@ bool EnhanceGraph::createViews()
 {
     bindSignedHdrRestore(firstSrHdrRestore_,srStageInput(),firstSrLinear_.Get());
     bindSignedHdrRestore(srHdrRestore_,desc_.dualSr?srPrescaled_.Get():srStageInput(),workRgba_.Get());
-    if(hudLock_||hudProtect_||subtitleHold_){
+    if(hudLock_||hudProtect_||subtitleHold_||crosshairHold_){
         ID3D12Resource* const real[2]={videoFrame_[0].Get(),videoFrame_[1].Get()};
         std::array<ID3D12Resource*,kGeneratedPoolSlots> generated{};
         for(size_t i=0;i<kGeneratedPoolSlots;++i)generated[i]=genFrame_[i].Get();
         ID3D12Resource* const detection[2]={hudDetectionSource_[0]?hudDetectionSource_[0].Get():real[0],
                                              hudDetectionSource_[1]?hudDetectionSource_[1].Get():real[1]};
+        if(crosshairHold_)crosshairHold_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,detection);
         if(subtitleHold_)subtitleHold_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,detection);
         if(hudLock_)hudLock_->createViews(context_.device(),stager_,desc_.hudAllEffects?detection:real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u);
         if(hudProtect_)hudProtect_->createViews(context_.device(),stager_,real,generated.data(),
@@ -4842,6 +4857,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(!reset&&prevValid_&&useFgFlow)
             fgMotion=hudProtect_->fixMotion(list,tracker_,gpuTimer_,parity,fgMotion);
     }
+    if(crosshairHold_&&!crosshairHold_->update(list,tracker_,parity,reset||!prevValid_))veyra::log::warn("crosshair-hold","update skipped");
     if(subtitleHold_)subtitleHold_->update(list,tracker_,parity,reset||!prevValid_);
     auto* fgFrame=fgInput(parity);
     if(presentSinkFg()){
@@ -5071,7 +5087,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 failedBackend_=engine::FailedBackend::Fg;return false;
             }
         }else if(!fgBackend_->evaluate(flist,ngxParams_,fe,st)){failedBackend_=engine::FailedBackend::Fg;return false;}
-        if((desc_.writesProtectedOutput()||hudProtect_||hudLock_||subtitleHold_)&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr){
+        if((desc_.writesProtectedOutput()||hudProtect_||hudLock_||subtitleHold_||crosshairHold_)&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr){
             // ANR's Vulkan bridge fulfills the recorded evaluation when this
             // list is submitted. Post-generation composition in the same list
             // runs before that output exists and is then overwritten. Submit
@@ -5269,6 +5285,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     // tolerance are uniforms. Neither used to reach a running graph (field report
     // 2026-10-01: switching it on mid-play did nothing until something else rebuilt).
     if(s.subtitleHold!=desc_.subtitleHold||s.hudAllEffects!=desc_.hudAllEffects||s.exclusion.enabled!=desc_.exclusion.enabled)return false;
+    if(s.crosshairHold!=desc_.crosshairHold)return false;
     if(desc_.hudAllEffects&&(s.hudLock!=desc_.hudLock||s.dynamicHud!=desc_.dynamicHud))return false;
     if((desc_.hudAllEffects||fgEnabled_||presentSinkFg())&&engine::hudProtectRegions(s.hudProtect,s.exclusion)!=
         engine::hudProtectRegions(desc_.hudProtect,desc_.exclusion))return false;
@@ -5696,6 +5713,7 @@ void EnhanceGraph::shutdown()
     proxyTex_.Reset();
     exclusionPass_={};exclusionScratch_.Reset();
     subtitleHold_.reset();
+    crosshairHold_.reset();
     hudProtect_.reset();
     hudLock_.reset();
     for(auto& r:exclusionVideo_)r.Reset();

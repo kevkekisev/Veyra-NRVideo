@@ -62,5 +62,14 @@ VSubGroup {
             onToggled: on => root.bridge.subtitleHold = on
         }
     }
+    VRow {
+        label: qsTr("Crosshair Hold")
+        hint: qsTr("Keeps the crosshair out of frame generation and puts it back on every generated frame: no ghost copies when the camera moves. Ported from PushFPS.")
+        VSwitch {
+            objectName: root.namePrefix + "-crosshair-hold"
+            checked: root.bridge.crosshairHold === true
+            onToggled: on => root.bridge.crosshairHold = on
+        }
+    }
     DynamicHudRow { backend: root.bridge; namePrefix: root.namePrefix }
 }

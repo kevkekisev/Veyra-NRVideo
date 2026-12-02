@@ -175,6 +175,7 @@ struct EnhanceGraphDesc {
     bool hudLock=false; // Live HUD Lock (HudLock.h, from PushFPS), optionally restore original pixels on every output
     engine::HudProtectMode hudProtect=engine::HudProtectMode::Off;
     bool subtitleHold=false;
+    bool crosshairHold=false; // Crosshair Hold (ported from PushFPS): generated frames only
     bool dynamicHud=false;
     bool hudAllEffects=false;
     bool restoresHud() const {
@@ -1294,6 +1295,7 @@ private:
     std::unique_ptr<HudLock> hudLock_;  // Live HUD Lock (from PushFPS)
     bool initHudLock();
     std::unique_ptr<SubtitleHold> subtitleHold_;
+    std::unique_ptr<SubtitleHold> crosshairHold_; // Crosshair Hold: the same pass on the centre square
     std::unique_ptr<HudProtect> hudProtect_;
     bool initHudProtect();
     void composeHudProtect(ID3D12GraphicsCommandList*,unsigned slot,unsigned parity,unsigned subframe,unsigned multiplier);

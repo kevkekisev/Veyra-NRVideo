@@ -16,8 +16,10 @@ public:
     // outputMode: how the frames are encoded, as Live HUD Lock (0 sRGB, 1 scRGB, 2 PQ).
     // Optional already-cleaned inputs are shared with the reticle pass.
     //
+    // crosshair: Crosshair Hold (ported from PushFPS) works the same rule in the square round the screen
+    // centre (overlay::zoneFor) instead of the subtitle band.
     bool initialize(ID3D12Device* device, uint32_t width, uint32_t height, DXGI_FORMAT format, unsigned outputMode,
-                    ID3D12Resource* const shared[2]);
+                    ID3D12Resource* const shared[2], bool crosshair = false);
     // real[0..1]: the graph's two real-frame textures by parity; generated: its generated-frame textures.
     void createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12Resource* const real[2],
                      ID3D12Resource* const* generated, unsigned generatedCount, ID3D12Resource* const detection[2]);
@@ -43,7 +45,7 @@ private:
     overlay::Rule rule_;
     uint32_t blocks_ = 0, blocksY_ = 0;
     bool sharesInput_ = false;
-    static constexpr const char* name_ = "subtitle-hold";
+    const char* name_ = "subtitle-hold";
     ComputePass track_, fill_, compose_;
     bool primed_ = false;
     ComPtr<ID3D12Resource> input_[2];                 // the frames frame generation gets (the picture's size)
