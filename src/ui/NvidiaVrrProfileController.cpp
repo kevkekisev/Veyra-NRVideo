@@ -79,6 +79,7 @@ NvidiaVrrProfileController::NvidiaVrrProfileController(const std::filesystem::pa
     auto result = std::make_shared<std::string>();
     const auto backupDir = QDir(QString::fromStdWString(dataDirectory.wstring())).filePath(QStringLiteral("driver-profiles"));
     auto* worker = QThread::create([executable = executable_, backupPath = backupPath_, backupDir, result] {
+        log::info("power-profile", gfx::ensureMaxPerformancePowerProfile(executable.toStdWString()));
         // Migrate orphaned NVIDIA VRR DRS profiles left behind by older portable
         // versions\<ver>\veyra_qml_ui.exe paths to the current executable path.
         const QDir dir(backupDir);
