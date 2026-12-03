@@ -86,6 +86,8 @@ inline VrrProfilePlan planVrrProfileRestore(const VrrProfileSnapshot& original,
 VrrProfileResult inspectVrrProfile(const std::wstring& executable);
 // Read-only startup diagnostics from the same DRS session and application lookup.
 std::string nvidiaVsyncProfileDiagnostic(const std::wstring& executable);
+// Personal build: Power management mode = Prefer maximum performance for this executable's own profile.
+std::string ensureMaxPerformancePowerProfile(const std::wstring& executable);
 VrrProfileResult repairVrrProfile(const VrrProfileSnapshot& expected);
 VrrProfileResult restoreVrrProfile(const VrrProfileSnapshot& original,
                                   const VrrProfileSnapshot& expected);

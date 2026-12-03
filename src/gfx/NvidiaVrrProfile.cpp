@@ -245,6 +245,44 @@ std::string nvidiaVsyncProfileDiagnostic(const std::wstring& executable) {
         return "global=unavailable app=unavailable reason=read-failed";
     }
 }
+// Personal build: frame generation leaves the GPU partly idle, so the driver's default power
+// management clocks it down and a heavy moment (race start, dense foliage) then lands on a GPU
+// still ramping up: a missed frame. Set Power management mode = Prefer maximum performance for
+// this executable only. Each versions\<ver> folder is a new path, so this runs every launch.
+// Never edits the global/base profile or a profile shared with other programs, and keeps any
+// value the user set for this executable. VEYRA_NO_POWER_PROFILE=1 turns it off.
+std::string ensureMaxPerformancePowerProfile(const std::wstring& executable) {
+    constexpr U preferredPstateId = 0x1057EB71, preferMax = 1; // PREFERRED_PSTATE_ID / _PREFER_MAX, NvApiDriverSettings.h (MIT)
+    const std::lock_guard lock(operations());
+    try {
+        if (GetEnvironmentVariableW(L"VEYRA_NO_POWER_PROFILE", nullptr, 0)) return "skipped=env";
+        const auto path = normalized(executable);
+        if (path.empty()) return "skipped=invalid-path";
+        Session session;
+        auto app = versioned<Application>();
+        if (!session.findApplication(path, app)) {
+            // Same name the VRR code would use, so it adopts this profile instead of clashing with it.
+            auto info = versioned<Profile>(); copy(info.name, L"Veyra VRR - " + path);
+            checked(session.call<Handle, Profile*, Handle*>(0xCC176068, session.session, &info, &session.profile));
+            auto own = versioned<Application>(); copy(own.name, path); copy(own.friendly, L"Veyra");
+            checked(session.call<Handle, Handle, Application*>(0x4347A9DE, session.session, session.profile, &own));
+        } else {
+            if (!session.profile || session.profile == session.global || session.profile == session.base) return "skipped=shared-profile";
+            auto info = versioned<Profile>();
+            checked(session.call<Handle, Handle, Profile*>(0x61CD6FD6, session.session, session.profile, &info));
+            if (info.predefined || info.applications != 1 || normalized(app.name) != path) return "skipped=shared-profile";
+            if (const auto current = session.readDword(session.profile, preferredPstateId); current && current->local) {
+                if (current->value == preferMax) return "already=prefer-maximum-performance";
+                return std::format("kept=user-choice(0x{:X})", current->value);
+            }
+        }
+        auto setting = versioned<Setting>(); setting.id = preferredPstateId; setting.current.dword = preferMax;
+        checked(session.call<Handle, Handle, Setting*>(0x577DD202, session.session, session.profile, &setting));
+        checked(session.call<Handle>(0xFCBC7E14, session.session));
+        return "set=prefer-maximum-performance";
+    } catch (Failure e) { return std::format("failed nvapiStatus={} error={}", e.status, int(e.error)); }
+    catch (...) { return "failed"; }
+}
 VrrProfileResult repairVrrProfile(const VrrProfileSnapshot& expected) {
     const std::lock_guard lock(operations()); return write(expected, nullptr);
 }
