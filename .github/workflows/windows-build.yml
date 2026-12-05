@@ -143,6 +143,19 @@ jobs:
           python -m pip install --no-deps --only-binary=:all: --target C:\cuda-hdr nvidia-cuda-runtime-cu12==12.8.90
           if (-not (Test-Path C:\cuda-hdr\nvidia\cuda_runtime\include\cuda.h)) { throw 'cuda.h missing' }
 
+      - name: Stage ONNX Runtime + DirectML headers (Perf Optimized VFG, personal build)
+        run: |
+          # Headers only (same versions as docs/RIFE_DIRECTML.md); the DLLs load at run time from the
+          # official Veyra install. Without these, the DirectML "Performance Optimized" VFG compiles out.
+          $root = Join-Path $env:GITHUB_WORKSPACE 'deps/ort-dml'
+          foreach ($p in @(@{id='microsoft.ml.onnxruntime.directml'; v='1.24.4'; dir='ort'}, @{id='microsoft.ai.directml'; v='1.15.4'; dir='dml'})) {
+            $zip = Join-Path $env:RUNNER_TEMP "$($p.id).$($p.v).zip"
+            Invoke-WebRequest -UseBasicParsing -Uri "https://api.nuget.org/v3-flatcontainer/$($p.id)/$($p.v)/$($p.id).$($p.v).nupkg" -OutFile $zip
+            Expand-Archive -Path $zip -DestinationPath (Join-Path $root $p.dir) -Force
+          }
+          if (-not (Test-Path "$root/ort/build/native/include/dml_provider_factory.h")) { throw 'dml_provider_factory.h missing' }
+          if (-not (Test-Path "$root/dml/include/DirectML.h")) { throw 'DirectML.h missing' }
+
       - name: Configure (preset x64-release)
         run: |
           cmake --preset x64-release -B C:\b `
