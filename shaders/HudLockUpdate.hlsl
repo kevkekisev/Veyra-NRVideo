@@ -21,7 +21,7 @@ static const float kRise = 0.17;
 static const float kStill = 0.025;  // largest channel change still counted as the same pixel (tolerates capture noise)
 static const float kJitter = 0.045; // single-frame compression/noise spike decays gently instead of hard zero
 static const float kMove = 0.08;    // true motion immediately hard-resets stillness to avoid ghosting
-static const float kFade = 0.97;    // held contrast fades about 3 % per frame
+static const float kFade = 0.92;    // personal build: held contrast fades ~8 % per frame (~0.9 s at 30 fps, was 0.97 / ~2.5 s) so a faded HUD's outline clears sooner
 
 [numthreads(16, 16, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
