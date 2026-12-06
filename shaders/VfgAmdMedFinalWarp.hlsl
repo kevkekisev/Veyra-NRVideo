@@ -94,7 +94,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     uint oy = dtid.y;
     if (ox >= srcW || oy >= srcH) return;
 
-    if (resetFlag != 0u || cutFlags.Load(parity * 8u) != 0u) {
+    if ((resetFlag & 1u) != 0u || cutFlags.Load(parity * 8u) != 0u) {
         outTex[uint2(ox, oy)] = float4(currTex.Load(int3(ox, oy, 0)).rgb, 1.0f);
         return;
     }

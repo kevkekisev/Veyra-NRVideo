@@ -52,6 +52,18 @@ bool regularFile(const fs::path& path) {
     return !path.empty() && fs::is_regular_file(path, ec);
 }
 
+// Personal build: VEYRA_EDGE_GUARD=0/1/2 (see VfgAmdFinalMerge.hlsl). Read once.
+[[maybe_unused]] uint32_t edgeGuardMode() {
+    static const uint32_t mode = [] {
+        wchar_t b[8]{};
+        const DWORD n = GetEnvironmentVariableW(L"VEYRA_EDGE_GUARD", b, 8);
+        const uint32_t m = (n == 1 && b[0] >= L'0' && b[0] <= L'2') ? uint32_t(b[0] - L'0') : 0u;
+        veyra::log::info("vfg-dml", std::format("edge guard mode {}", m));
+        return m;
+    }();
+    return mode;
+}
+
 fs::path envOverrideDir(const wchar_t* name) {
     std::array<wchar_t, 32768> buf{};
     const DWORD n = GetEnvironmentVariableW(name, buf.data(), DWORD(buf.size()));
@@ -1889,7 +1901,7 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     const uint32_t consts[10] = {
         p.geo.srcW, p.geo.srcH, p.geo.flowW, p.geo.flowH,
         p.geo.padW, p.geo.padH, p.geo.padL, p.geo.padT,
-        parity, reset ? 1u : 0u
+        parity, (reset ? 1u : 0u) | (edgeGuardMode() << 1u)
     };
     list->SetComputeRoot32BitConstants(0, 10, consts, 0);
     list->SetComputeRootDescriptorTable(1, p.slotGpu(mergeSlot));

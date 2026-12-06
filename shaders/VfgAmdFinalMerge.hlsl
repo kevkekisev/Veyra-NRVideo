@@ -79,7 +79,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     uint oy = dtid.y;
     if (ox >= srcW || oy >= srcH) return;
 
-    if (resetFlag != 0u || cutFlags.Load(parity * 8u) != 0u) {
+    if ((resetFlag & 1u) != 0u || cutFlags.Load(parity * 8u) != 0u) {
         outTex[uint2(ox, oy)] = float4(currTex.Load(int3(ox, oy, 0)).rgb, 1.0f);
         return;
     }
@@ -164,7 +164,10 @@ void main(uint3 dtid : SV_DispatchThreadID)
     uint distY = min(oy, srcH - 1u - oy);
     uint marginX = min(max(48u, srcW / 32u), srcW / 6u);
     uint marginY = min(max(48u, srcH / 20u), srcH / 6u);
-    if (distX < marginX || distY < marginY) {
+    // Personal build: VEYRA_EDGE_GUARD (bits 1-2 of resetFlag). 0 = stock border guard + interior seam
+    // guard, 1 = border guard off (interior guard runs everywhere), 2 = both off (raw engine output).
+    uint guardMode = (resetFlag >> 1u) & 3u;
+    if (guardMode == 0u && (distX < marginX || distY < marginY)) {
         int r = clamp(int(min(srcW, srcH) / 360u), 2, 6);
         int xL = (ox >= uint(r + 3)) ? (int(ox) - r) : int(ox);
         int xR = (ox + uint(r + 3) < srcW) ? (int(ox) + r) : int(ox);
@@ -232,7 +235,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
         float slack = (1.5f / 255.0f) * (1.0f - saturate(rimWeight * 2.0f));
         float3 clamped = clamp(rgb, safeMin - slack, safeMax + slack);
         rgb = lerp(rgb, clamped, borderWeight);
-    } else {
+    } else if (guardMode != 2u) {
         // Personal-build interior seam guard (kevkekisev fork): the stock shader only guards the
         // border band, so mid-frame flow-tile disagreements on large flat areas (grass, sky,
         // shadow edges while turning) render as hard seams/smears. When the prev-warped and
