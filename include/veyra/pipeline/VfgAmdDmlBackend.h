@@ -45,6 +45,9 @@ public:
     static std::filesystem::path findOrtDll();
     static std::filesystem::path findModelDll(const std::wstring& runtimeRoot);
 
+    // Personal build: Screen-edge repair (2.2.3 BorderGuard) runs after this engine; when it does, the
+    // engine's own border band is switched off unless VEYRA_EDGE_GUARD says otherwise.
+    static void setExternalBorderGuard(bool active);
     static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution = 540u, uint32_t quality = 2u);
 
     // Supported on AMD (0x1002) and NVIDIA (0x10DE) D3D12 adapters.

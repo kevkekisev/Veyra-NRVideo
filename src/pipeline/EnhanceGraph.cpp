@@ -1741,7 +1741,9 @@ bool EnhanceGraph::needsExternalFlow() const
     // suppression natively inside VfgAmdFinalMerge/VfgAmdMedFinalWarp using the model's own 4-tap
     // dense flow, avoiding redundant external NVOF passes and blocky forward-splat tearing.
     const bool dmlVfgNativeBorder=fgEnabled_&&(amdVfgEnabled()||(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&vfgShouldUseDml()));
-    const bool borderGuardFlow=fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!dmlVfgNativeBorder&&!desc_.stillImage&&!borderGuardUsesOwnFastFlow();
+    // Personal build: Screen-edge repair also runs on the DML engine (2.2.3 edges), so it keeps its NVOF.
+    (void)dmlVfgNativeBorder;
+    const bool borderGuardFlow=fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!desc_.stillImage&&!borderGuardUsesOwnFastFlow();
     // DLAA takes its motion from the same flow.
     return !desc_.noFeatures && !desc_.stillImage && (nvofStandalone_ ||
         (presentSinkFg() && desc_.fgUsesFlow()) || inGraphFgFlow || borderGuardFlow ||
@@ -2279,16 +2281,16 @@ void EnhanceGraph::composeHudProtect(ID3D12GraphicsCommandList* list,unsigned sl
 
 bool EnhanceGraph::initBorderGuard() {
     borderGuard_.reset();
+    VfgAmdDmlBackend::setExternalBorderGuard(false);
     if (!desc_.fgBorderGuard || desc_.stillImage || desc_.noFeatures) return true;
     if (presentSinkFg()) {
         veyra::log::info("fg-border", "skipped backend=xess reason=\"present-sink FG unsupported\"");
         return true;
     }
     if (!fgEnabled_ || !fgCreated()) return true;
-    if (amdVfgBackend_) {
-        veyra::log::info("fg-border", "handled natively by DirectML VFG final merge (whole-frame dark-rim + bilateral border guard); skipping external NVOF splat");
-        return true;
-    }
+    // Personal build: run the 2.2.3 Screen-edge repair after the DML engine too (the stock build skips it).
+    if (amdVfgBackend_)
+        veyra::log::info("fg-border", "personal build: Screen-edge repair runs after the DirectML VFG engine; its native border band is off");
     const char* backendName = vfgBackend_ ? "vfg" : amdVfgBackend_ ? "amd-vfg" : fsrFgBackend_ ? "fsr" : amfFrc_ ? "amf-frc" : rife_ ? "rife"
         : desc_.frameGenerationBackend == engine::FrameGenerationBackend::Anr ? "anr" : "dlss";
     const char* cutMode = ((vfgBackend_ && vfgBackend_->shotChangeResults()) || (amdVfgBackend_ && amdVfgBackend_->shotChangeResults())) ? "predicate"
@@ -2303,6 +2305,7 @@ bool EnhanceGraph::initBorderGuard() {
         return true;
     }
     borderGuard_ = std::move(pass);
+    if (amdVfgBackend_) VfgAmdDmlBackend::setExternalBorderGuard(true);
     return true;
 }
 

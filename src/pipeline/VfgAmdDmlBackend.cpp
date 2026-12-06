@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -53,15 +54,19 @@ bool regularFile(const fs::path& path) {
 }
 
 // Personal build: VEYRA_EDGE_GUARD=0/1/2 (see VfgAmdFinalMerge.hlsl). Read once.
+std::atomic<bool> gExternalBorderGuard{false};
 [[maybe_unused]] uint32_t edgeGuardMode() {
-    static const uint32_t mode = [] {
+    static const int envMode = [] {
         wchar_t b[8]{};
         const DWORD n = GetEnvironmentVariableW(L"VEYRA_EDGE_GUARD", b, 8);
-        const uint32_t m = (n == 1 && b[0] >= L'0' && b[0] <= L'2') ? uint32_t(b[0] - L'0') : 0u;
-        veyra::log::info("vfg-dml", std::format("edge guard mode {}", m));
-        return m;
+        return (n == 1 && b[0] >= L'0' && b[0] <= L'2') ? int(b[0] - L'0') : -1;
     }();
-    return mode;
+    const uint32_t m = envMode >= 0 ? uint32_t(envMode) : (gExternalBorderGuard.load(std::memory_order_relaxed) ? 1u : 0u);
+    static std::atomic<int> logged{-1};
+    if (logged.exchange(int(m)) != int(m))
+        veyra::log::info("vfg-dml", std::format("edge guard mode {} (screen-edge repair {})", m,
+                                                gExternalBorderGuard.load() ? "on" : "off"));
+    return m;
 }
 
 fs::path envOverrideDir(const wchar_t* name) {
@@ -1962,5 +1967,7 @@ void VfgAmdDmlBackend::reset() {}
 void VfgAmdDmlBackend::shutdown() {}
 
 #endif
+
+void VfgAmdDmlBackend::setExternalBorderGuard(bool active) { gExternalBorderGuard.store(active); }
 
 } // namespace veyra::pipeline
