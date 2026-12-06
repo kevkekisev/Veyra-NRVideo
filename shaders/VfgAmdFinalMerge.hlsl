@@ -232,6 +232,45 @@ void main(uint3 dtid : SV_DispatchThreadID)
         float slack = (1.5f / 255.0f) * (1.0f - saturate(rimWeight * 2.0f));
         float3 clamped = clamp(rgb, safeMin - slack, safeMax + slack);
         rgb = lerp(rgb, clamped, borderWeight);
+    } else {
+        // Personal-build interior seam guard (kevkekisev fork): the stock shader only guards the
+        // border band, so mid-frame flow-tile disagreements on large flat areas (grass, sky,
+        // shadow edges while turning) render as hard seams/smears. When the prev-warped and
+        // curr-warped estimates strongly disagree, clamp the merge to colours that actually
+        // exist in the local prev/curr neighbourhood. Agreeing pixels are untouched.
+        float wPrev = e0 + e2;
+        float wCurr = e1 + e3;
+        float minSide = min(wPrev, wCurr) * invSum;
+        float3 prevRgb = (wPrev > 1e-5f) ? (c0 * e0 + c2 * e2) / wPrev : rgb;
+        float3 currRgb = (wCurr > 1e-5f) ? (c1 * e1 + c3 * e3) / wCurr : rgb;
+        float3 diffW = abs(prevRgb - currRgb);
+        float disagree = saturate((max(diffW.r, max(diffW.g, diffW.b)) - 0.04f) * 12.0f)
+                       * saturate(minSide * 8.0f);
+        if (disagree > 0.01f) {
+            int r = clamp(int(min(srcW, srcH) / 360u), 2, 6);
+            int xL = max(int(ox) - r, 0);
+            int xR = min(int(ox) + r, int(srcW) - 1);
+            int yU = max(int(oy) - r, 0);
+            int yD = min(int(oy) + r, int(srcH) - 1);
+            float3 pC = prevTex.Load(int3(ox, oy, 0)).rgb;
+            float3 qC = currTex.Load(int3(ox, oy, 0)).rgb;
+            float3 pL = prevTex.Load(int3(xL, oy, 0)).rgb;
+            float3 pR = prevTex.Load(int3(xR, oy, 0)).rgb;
+            float3 pU = prevTex.Load(int3(ox, yU, 0)).rgb;
+            float3 pD = prevTex.Load(int3(ox, yD, 0)).rgb;
+            float3 qL = currTex.Load(int3(xL, oy, 0)).rgb;
+            float3 qR = currTex.Load(int3(xR, oy, 0)).rgb;
+            float3 qU = currTex.Load(int3(ox, yU, 0)).rgb;
+            float3 qD = currTex.Load(int3(ox, yD, 0)).rgb;
+            float3 envMin = min(min(min(pC, qC), min(pL, pR)), min(min(pU, pD), min(min(qL, qR), min(qU, qD))));
+            float3 envMax = max(max(max(pC, qC), max(pL, pR)), max(max(pU, pD), max(max(qL, qR), max(qU, qD))));
+            // Keep colours both warps agree on (real motion of thin/bright objects stays crisp).
+            float3 lo = min(envMin, max(prevRgb, currRgb));
+            float3 hi = max(envMax, min(prevRgb, currRgb));
+            float slack = 2.0f / 255.0f;
+            float3 clamped = clamp(rgb, lo - slack, hi + slack);
+            rgb = lerp(rgb, clamped, disagree * 0.85f);
+        }
     }
 
     outTex[uint2(ox, oy)] = float4(rgb, 1.0f);
