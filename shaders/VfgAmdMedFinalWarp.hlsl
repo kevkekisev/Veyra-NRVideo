@@ -213,7 +213,9 @@ void main(uint3 dtid : SV_DispatchThreadID)
     uint distY = min(oy, srcH - 1u - oy);
     uint marginX = min(max(48u, srcW / 32u), srcW / 6u);
     uint marginY = min(max(48u, srcH / 20u), srcH / 6u);
-    if (distX < marginX || distY < marginY) {
+    // Personal build: VEYRA_EDGE_GUARD 1/2 (bits 1-2 of resetFlag) turn this border band off.
+    uint guardMode = (resetFlag >> 1u) & 3u;
+    if (guardMode == 0u && (distX < marginX || distY < marginY)) {
         int r = clamp(int(min(srcW, srcH) / 360u), 2, 6);
         int xL = (ox >= uint(r + 3)) ? (int(ox) - r) : int(ox);
         int xR = (ox + uint(r + 3) < srcW) ? (int(ox) + r) : int(ox);
