@@ -42,6 +42,22 @@ bool SubtitleHold::initialize(ID3D12Device* device, uint32_t width, uint32_t hei
         veyra::log::warn(name_, std::format("the picture {}x{} has no zone", width, height)); return false;
     }
     rule_ = overlay::ruleFor(height);
+    // Crosshair Hold (personal build): its tracker shader is frozen at 2.2.3 (PushOverlayCrosshair.hlsl), so it
+    // gets the 2.2.3 rule too. 2.2.4 retuned the shared rule for subtitles (flank 7, stand 2, grow 5, reach 28,
+    // hole 12, shortest 3); those numbers fed into the 2.2.3 tracker left the crosshair unprotected (double dot).
+    if (crosshair) {
+        overlay::Rule r;
+        r.flank = overlay::scaled(5, height, 2, 8);
+        r.stand = 4;
+        r.longest = overlay::scaled(110, height, 16, 160);
+        r.shortest = overlay::scaled(4, height, 2, 8);
+        r.fresh = overlay::scaled(24, height, 4, 48);
+        r.memory = 60;
+        r.grow = overlay::scaled(3, height, 1, 4);
+        r.reach = overlay::scaled(24, height, 4, 32);
+        r.hole = overlay::scaled(9, height, 2, 12);
+        rule_ = r;
+    }
     // Crosshair Hold (personal build): GTA shows its crosshair only while aiming, so with the default memory
     // (60 real frames, 2 s) every new aim starts unprotected until the bars have stood again (the "goes wild,
     // then settles" seen in play). Remember the crosshair's place for 20 s so a bar reappearing where one was
