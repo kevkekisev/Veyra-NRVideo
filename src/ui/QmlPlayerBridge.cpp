@@ -433,6 +433,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on=p.value(QStringLiteral("subtitleHold")).toBool();
             if(s.subtitleHold!=on){s.subtitleHold=on;changed=true;}
         }
+        if (p.contains(QStringLiteral("crosshairHold"))) {
+            const bool on=p.value(QStringLiteral("crosshairHold")).toBool();
+            if(s.crosshairHold!=on){s.crosshairHold=on;changed=true;}
+        }
         if (p.contains(QStringLiteral("dynamicHud"))) {
             const bool on = p.value(QStringLiteral("dynamicHud")).toBool();
             if (s.dynamicHud != on) { s.dynamicHud = on; changed = true; }
